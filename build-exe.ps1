@@ -9,6 +9,7 @@ if (-not (Test-Path $csc)) {
 
 $outExe = Join-Path $root "AnimationHub-Game.exe"
 $sources = @(
+  (Join-Path $root "src\ModernControls.cs"),
   (Join-Path $root "src\Skins.cs"),
   (Join-Path $root "src\Emotes.cs"),
   (Join-Path $root "src\Audio.cs"),
