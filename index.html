@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Animation Hub — Chaotic Music Animation Studio</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">✦</div>
+        <div>
+          <h1>Animation Hub</h1>
+          <p class="subtitle">20 Skins · 50 Emotes · BPM &amp; Song Sync</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="bpm-pill">
+          <span class="beat-dot" id="beatDot"></span>
+          <label for="bpmInput">BPM</label>
+          <input type="number" id="bpmInput" min="40" max="240" value="124" />
+          <button class="btn btn-soft btn-sm" id="tapTempoBtn" title="Tap to the beat (or press T)">Tap</button>
+          <button class="btn btn-soft btn-sm" id="syncBeatBtn" title="Align downbeat (or press B)">Sync</button>
+        </div>
+
+        <button class="btn btn-accent" id="autoChaosBtn" title="Auto-switch emotes on the beat">
+          ⚡ Auto-Chaos: Off
+        </button>
+        <button class="btn btn-soft" id="randomComboBtn" title="Randomize skin, emote &amp; theme (R)">
+          🎲 Surprise Me
+        </button>
+        <button class="btn btn-soft" id="recordBtn" title="Record stage animation to WebM video">
+          ⏺ Record
+        </button>
+        <button class="btn btn-soft" id="exportPresetBtn" title="Export animation preset JSON">
+          💾 Save
+        </button>
+        <label class="btn btn-soft file-btn" title="Load animation preset JSON">
+          📂 Load
+          <input type="file" id="importPresetInput" accept=".json" hidden />
+        </label>
+      </div>
+    </header>
+
+    <!-- Main 3-Column Studio Workspace -->
+    <main class="workspace">
+      <!-- Left Panel: Skins & Themes -->
+      <aside class="panel panel-left">
+        <div class="panel-tabs" role="tablist">
+          <button class="tab-btn active" data-left-tab="skins">Skins (20)</button>
+          <button class="tab-btn" data-left-tab="settings">Settings</button>
+        </div>
+
+        <!-- Skins Tab -->
+        <div class="tab-pane active" id="tab-skins">
+          <div class="search-box">
+            <input type="text" id="skinSearch" placeholder="Search 20 skins..." />
+          </div>
+          <div class="skin-grid" id="skinGrid"></div>
+        </div>
+
+        <!-- Settings Tab -->
+        <div class="tab-pane" id="tab-settings">
+          <div class="settings-scroll">
+            <div class="setting-group">
+              <h3>Motion &amp; Chaos</h3>
+
+              <div class="slider-row">
+                <div class="slider-label">
+                  <span>BPM</span>
+                  <strong id="bpmSliderVal">124</strong>
+                </div>
+                <input type="range" id="bpmSlider" min="40" max="240" value="124" />
+              </div>
+
+              <div class="slider-row">
+                <div class="slider-label">
+                  <span>Speed Multiplier</span>
+                  <strong id="speedVal">1.00x</strong>
+                </div>
+                <input type="range" id="speedSlider" min="0.25" max="3" step="0.05" value="1" />
+              </div>
+
+              <div class="slider-row">
+                <div class="slider-label">
+                  <span>Chaos Level</span>
+                  <strong id="chaosVal">25%</strong>
+                </div>
+                <input type="range" id="chaosSlider" min="0" max="100" value="25" />
+              </div>
+
+              <div class="slider-row">
+                <div class="slider-label">
+                  <span>Bounce / Squash</span>
+                  <strong id="bounceVal">65%</strong>
+                </div>
+                <input type="range" id="bounceSlider" min="0" max="100" value="65" />
+              </div>
+
+              <div class="slider-row">
+                <div class="slider-label">
+                  <span>Smooth Blend</span>
+                  <strong id="smoothVal">75%</strong>
+                </div>
+                <input type="range" id="smoothSlider" min="5" max="98" value="75" />
+              </div>
+
+              <div class="slider-row">
+                <div class="slider-label">
+                  <span>Character Scale</span>
+                  <strong id="scaleVal">1.00x</strong>
+                </div>
+                <input type="range" id="scaleSlider" min="0.55" max="1.55" step="0.05" value="1" />
+              </div>
+
+              <div class="slider-row">
+                <div class="slider-label">
+                  <span>Squad Size (Clones)</span>
+                  <strong id="squadVal">1</strong>
+                </div>
+                <input type="range" id="squadSlider" min="1" max="5" step="1" value="1" />
+              </div>
+            </div>
+
+            <div class="setting-group">
+              <h3>Stage Theme</h3>
+              <div class="theme-pills" id="themePills"></div>
+            </div>
+
+            <div class="setting-group">
+              <h3>Visual FX</h3>
+              <div class="toggle-grid">
+                <label class="toggle-chip">
+                  <input type="checkbox" id="fxParticles" checked />
+                  <span>✨ Particles</span>
+                </label>
+                <label class="toggle-chip">
+                  <input type="checkbox" id="fxVisualizer" checked />
+                  <span>🎵 Beat Ring</span>
+                </label>
+                <label class="toggle-chip">
+                  <input type="checkbox" id="fxTrails" checked />
+                  <span>🌈 Trails</span>
+                </label>
+                <label class="toggle-chip">
+                  <input type="checkbox" id="fxLights" checked />
+                  <span>💡 Spotlights</span>
+                </label>
+                <label class="toggle-chip">
+                  <input type="checkbox" id="fxCameraKick" checked />
+                  <span>📷 Beat Zoom</span>
+                </label>
+                <label class="toggle-chip">
+                  <input type="checkbox" id="fxMirror" />
+                  <span>🪞 Mirror</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center Stage -->
+      <section class="stage-column">
+        <div class="stage-card">
+          <canvas id="stageCanvas"></canvas>
+
+          <div class="stage-hud-top">
+            <span class="hud-badge" id="activeSkinBadge">Neon Pulse</span>
+            <span class="hud-badge hud-emote" id="activeEmoteBadge">Beat Bounce</span>
+            <span class="hud-badge hud-rec hidden" id="recBadge">● REC</span>
+          </div>
+
+          <div class="stage-hud-bottom">
+            <button class="btn-icon" id="playPauseAnimBtn" title="Play/Pause Animation (Space)">⏸</button>
+            <button class="btn-icon" id="burstFxBtn" title="Trigger Confetti Burst (F)">🎉</button>
+            <button class="btn-icon" id="prevEmoteBtn" title="Previous Emote (←)">◀</button>
+            <button class="btn-icon" id="nextEmoteBtn" title="Next Emote (→)">▶</button>
+          </div>
+        </div>
+
+        <!-- Song & Audio Player Bar -->
+        <div class="audio-bar">
+          <div class="audio-left">
+            <label class="btn btn-primary file-btn">
+              🎵 Load Song
+              <input type="file" id="songUpload" accept="audio/*" hidden />
+            </label>
+            <button class="btn btn-soft" id="demoBeatBtn">🎹 Demo Beat: Off</button>
+            <select id="demoStyleSelect" class="select-pill" title="Demo beat style">
+              <option value="electro">Electro</option>
+              <option value="hyperpop">Hyperpop</option>
+              <option value="lofi">Lo-Fi</option>
+              <option value="funk">Funk</option>
+            </select>
+          </div>
+
+          <div class="audio-center">
+            <button class="btn-icon btn-play" id="audioPlayBtn" title="Play/Pause Song" disabled>▶</button>
+            <div class="track-meta">
+              <div class="track-title" id="trackTitle">No song loaded — upload MP3/WAV or start Demo Beat</div>
+              <input type="range" id="trackSeek" min="0" max="100" value="0" disabled />
+            </div>
+            <span class="track-time" id="trackTime">0:00</span>
+          </div>
+
+          <div class="audio-right">
+            <span title="Volume">🔊</span>
+            <input type="range" id="volumeSlider" min="0" max="1" step="0.02" value="0.75" />
+          </div>
+        </div>
+
+        <!-- Choreography Queue Bar -->
+        <div class="choreo-bar">
+          <div class="choreo-header">
+            <div class="choreo-title">
+              <strong>Choreography Queue</strong>
+              <span class="muted">Click + on emotes to build a routine</span>
+            </div>
+            <div class="choreo-actions">
+              <label class="inline-label">
+                Switch every
+                <select id="queueBeatsSelect" class="select-pill">
+                  <option value="1">1 beat</option>
+                  <option value="2">2 beats</option>
+                  <option value="4" selected>4 beats</option>
+                  <option value="8">8 beats</option>
+                </select>
+              </label>
+              <button class="btn btn-soft btn-sm" id="queueToggleBtn">▶ Run Queue</button>
+              <button class="btn btn-soft btn-sm" id="queueClearBtn">Clear</button>
+            </div>
+          </div>
+          <div class="choreo-list" id="choreoList">
+            <span class="muted empty-hint">Queue is empty — click "+ Queue" on any emote to chain moves!</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Panel: 50 Emotes -->
+      <aside class="panel panel-right">
+        <div class="panel-header">
+          <h2>Emotes <span class="count-pill" id="emoteCount">50</span></h2>
+        </div>
+
+        <div class="search-box">
+          <input type="text" id="emoteSearch" placeholder="Search 50 emotes..." />
+        </div>
+
+        <div class="category-pills" id="emoteCategories"></div>
+
+        <div class="emote-grid" id="emoteGrid"></div>
+      </aside>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
