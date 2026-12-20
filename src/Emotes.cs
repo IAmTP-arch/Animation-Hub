@@ -16,6 +16,15 @@ namespace AnimationHub
         Chaotic
     }
 
+    public enum HandGesture
+    {
+        Normal,
+        Goggles,
+        LHand,
+        Point,
+        Fist
+    }
+
     public struct Pose
     {
         public float X;
@@ -26,12 +35,16 @@ namespace AnimationHub
         public float HipShift;    // horizontal hip pop (crucial for Floss, Groove, Salsa)
         public float HeadTilt;
         public float HeadBob;
+        public float LShoulderY;  // shoulder shrug offset
+        public float RShoulderY;
         public float LArm;        // 0 = straight down, negative = out/up left, positive = across right
         public float RArm;        // 0 = straight down, positive = out/up right, negative = across left
         public float LForearm;
         public float RForearm;
         public bool LArmInFront;  // draw left arm over torso
         public bool RArmInFront;  // draw right arm over torso
+        public HandGesture LHand;
+        public HandGesture RHand;
         public float LLeg;
         public float RLeg;
         public float LKnee;
@@ -77,12 +90,16 @@ namespace AnimationHub
                 HipShift = LerpVal(a.HipShift, b.HipShift, t),
                 HeadTilt = LerpVal(a.HeadTilt, b.HeadTilt, t),
                 HeadBob = LerpVal(a.HeadBob, b.HeadBob, t),
+                LShoulderY = LerpVal(a.LShoulderY, b.LShoulderY, t),
+                RShoulderY = LerpVal(a.RShoulderY, b.RShoulderY, t),
                 LArm = LerpVal(a.LArm, b.LArm, t),
                 RArm = LerpVal(a.RArm, b.RArm, t),
                 LForearm = LerpVal(a.LForearm, b.LForearm, t),
                 RForearm = LerpVal(a.RForearm, b.RForearm, t),
                 LArmInFront = b.LArmInFront,
                 RArmInFront = b.RArmInFront,
+                LHand = b.LHand,
+                RHand = b.RHand,
                 LLeg = LerpVal(a.LLeg, b.LLeg, t),
                 RLeg = LerpVal(a.RLeg, b.RLeg, t),
                 LKnee = LerpVal(a.LKnee, b.LKnee, t),
@@ -186,25 +203,33 @@ namespace AnimationHub
 
                 if (goggles)
                 {
-                    // Both elbows flared out, hands tucked right in front of eyes!
-                    pose.LArm = -1.75f;
-                    pose.LForearm = -1.35f;
-                    pose.RArm = 1.75f;
-                    pose.RForearm = 1.35f;
+                    // Both elbows flared out, hands forming B-ok goggles right in front of eyes!
+                    pose.LArm = -1.78f;
+                    pose.LForearm = -1.42f;
+                    pose.RArm = 1.78f;
+                    pose.RForearm = 1.42f;
                     pose.LArmInFront = true;
                     pose.RArmInFront = true;
+                    pose.LShoulderY = -4f * hop;
+                    pose.RShoulderY = -4f * hop;
+                    pose.LHand = HandGesture.Goggles;
+                    pose.RHand = HandGesture.Goggles;
                     pose.Face = FaceStyle.Cool;
                 }
                 else
                 {
-                    // Crisp Griddy arm pump: one arm swung back, one forward with 90-deg bent elbow
-                    float sw = SnapWave(p * 0.5f, 2.2f);
-                    pose.LArm = -0.35f + sw * 0.95f;
-                    pose.LForearm = -0.75f;
-                    pose.RArm = 0.35f + sw * 0.95f;
-                    pose.RForearm = -0.75f;
+                    // Crisp Griddy arm pump: one arm swung back, one forward with 90-deg bent elbow + shoulder pop
+                    float sw = SnapWave(p * 0.5f, 2.5f);
+                    pose.LArm = -0.35f + sw * 1.05f;
+                    pose.LForearm = -0.82f;
+                    pose.RArm = 0.35f + sw * 1.05f;
+                    pose.RForearm = -0.82f;
+                    pose.LShoulderY = sw * 5f;
+                    pose.RShoulderY = -sw * 5f;
                     pose.LArmInFront = sw > 0;
                     pose.RArmInFront = sw <= 0;
+                    pose.LHand = HandGesture.Fist;
+                    pose.RHand = HandGesture.Fist;
                     pose.Face = FaceStyle.Hype;
                 }
 
@@ -236,12 +261,14 @@ namespace AnimationHub
                 pose.Facing = groove * 0.18f;
                 pose.HipShift = groove * 5f;
                 pose.TorsoTilt = groove * 0.06f;
-                pose.HeadBob = snap * 18f;
-                pose.HeadTilt = groove * 0.12f;
-                pose.LArm = -0.30f - snap * 0.12f;
-                pose.LForearm = 0.35f + snap * 0.2f;
-                pose.RArm = 0.30f + snap * 0.12f;
-                pose.RForearm = -0.35f - snap * 0.2f;
+                pose.HeadBob = snap * 20f;
+                pose.HeadTilt = groove * 0.14f;
+                pose.LShoulderY = -snap * 5f + groove * 3f;
+                pose.RShoulderY = -snap * 5f - groove * 3f;
+                pose.LArm = -0.28f - snap * 0.14f;
+                pose.LForearm = 0.38f + snap * 0.22f;
+                pose.RArm = 0.28f + snap * 0.14f;
+                pose.RForearm = -0.38f - snap * 0.22f;
                 pose.LLeg = -0.22f; pose.LKnee = snap * 0.26f;
                 pose.RLeg = 0.22f; pose.RKnee = -snap * 0.26f;
                 pose.SquashX = 1f + snap * 0.08f;
@@ -363,9 +390,10 @@ namespace AnimationHub
                 pose.Airborne = hop > 0.3f;
                 pose.TorsoTilt = (beat == 0 ? 0.14f : -0.14f);
                 pose.Facing = (beat == 0 ? 0.2f : -0.2f);
-                // Left hand on hip, right hand raised to forehead
+                // Left hand on hip, right hand raised to forehead making the L!
                 pose.LArm = -0.85f; pose.LForearm = 1.25f;
                 pose.RArm = 2.35f; pose.RForearm = 1.15f;
+                pose.RHand = HandGesture.LHand;
                 if (beat == 0)
                 {
                     pose.LLeg = -0.95f; pose.LKnee = 1.1f;
@@ -611,6 +639,7 @@ namespace AnimationHub
                 pose.LArm = -0.85f; pose.LForearm = 1.2f; // hand on hip
                 pose.RArm = up ? 2.55f : 0.55f;
                 pose.RForearm = 0.05f;
+                pose.RHand = HandGesture.Point;
                 pose.LLeg = -0.38f; pose.RLeg = 0.38f;
                 pose.SquashX = 1f + snap * 0.1f;
                 pose.Face = FaceStyle.Wink;

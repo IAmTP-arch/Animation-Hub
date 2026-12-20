@@ -41,7 +41,6 @@ namespace AnimationHub
         private int queueIndex = 0;
         private int queueBeatsPerMove = 4;
         private string activeCategory = "All";
-        private int activeLeftTab = 0; // 0 = Skins, 1 = Customize, 2 = Settings
 
         // Timing
         private readonly Stopwatch clock = Stopwatch.StartNew();
@@ -61,18 +60,18 @@ namespace AnimationHub
         private PillButton playPauseBtn;
         private Label hudLabel;
 
-        private PillButton tabSkinsBtn, tabCustomBtn, tabSettingsBtn;
-        private DarkScrollPanel skinsScroll, customScroll, settingsScroll, emotesScroll;
+        private PillButton tabSkinsBtn, tabCustomBtn, tabBgBtn, tabSettingsBtn;
+        private DarkScrollPanel skinsScroll, customScroll, bgScroll, settingsScroll, emotesScroll;
         private FlowLayoutPanel queuePanel;
-        private TextBox emoteSearchBox;
+        private ModernTextBox emoteSearchBox;
         private PillButton demoBtn, songPlayBtn;
         private Label trackLabel;
 
-        // Customizer controls
-        private TextBox customNameBox;
+        // Customizer & BG controls
+        private ModernTextBox customNameBox;
         private PillButton customShapeBtn, customAccBtn;
         private PillButton colPrimaryBtn, colSecondaryBtn, colLimbBtn, colAccentBtn;
-        private PillButton themeCycleBtn;
+        private Label bgStatusLabel;
 
         public MainForm()
         {
@@ -84,12 +83,13 @@ namespace AnimationHub
             activeTheme = themes[0];
 
             Text = "Animation Hub";
-            Size = new Size(1420, 880);
-            MinimumSize = new Size(1080, 700);
+            Size = new Size(1440, 890);
+            MinimumSize = new Size(1120, 720);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = UiTheme.BgDeep;
             ForeColor = UiTheme.TextMain;
             Font = new Font("Segoe UI", 9.5f);
+            Padding = new Padding(10);
             KeyPreview = true;
 
             HandleCreated += (s, e) => EnableDarkTitleBar();
@@ -97,12 +97,17 @@ namespace AnimationHub
             BuildLayout();
             SwitchLeftTab(0);
             RebuildSkinList();
+            RebuildBgList();
             RebuildEmoteList();
             SyncCustomizerFromActiveSkin();
             UpdateHud();
 
             KeyDown += OnHotKey;
-            FormClosing += (s, e) => audio.Dispose();
+            FormClosing += (s, e) =>
+            {
+                audio.Dispose();
+                renderer.ClearCustomBg();
+            };
 
             frameTimer = new Timer { Interval = 16 };
             frameTimer.Tick += OnFrame;
@@ -124,20 +129,21 @@ namespace AnimationHub
 
         private void BuildLayout()
         {
-            // === TOP BAR ===
-            var topBar = new Panel
+            // === FLOATING TOP BAR ===
+            var topWrap = new Panel { Dock = DockStyle.Top, Height = 68, BackColor = UiTheme.BgDeep, Padding = new Padding(0, 0, 0, 8) };
+            var topBar = new RoundedPanel
             {
-                Dock = DockStyle.Top,
-                Height = 62,
-                BackColor = UiTheme.BgPanel,
-                Padding = new Padding(16, 12, 16, 12)
+                Dock = DockStyle.Fill,
+                CornerRadius = 18,
+                Padding = new Padding(16, 10, 14, 10)
             };
 
             var title = new Label
             {
                 Text = "ANIMATION HUB",
-                Font = new Font("Segoe UI", 14.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 14f, FontStyle.Bold),
                 ForeColor = UiTheme.AccentCyan,
+                BackColor = UiTheme.BgPanel,
                 AutoSize = true,
                 Location = new Point(18, 16)
             };
@@ -149,7 +155,7 @@ namespace AnimationHub
                 AutoSize = true,
                 WrapContents = false,
                 Padding = new Padding(0, 2, 0, 0),
-                BackColor = Color.Transparent
+                BackColor = UiTheme.BgPanel
             };
 
             beatDot = new Panel
@@ -167,92 +173,110 @@ namespace AnimationHub
             };
             topFlow.Controls.Add(beatDot);
 
-            var bpmMinus = MakePill("-", 32, 34, (s, e) => SetBpm(cfg.Bpm - 2));
+            var bpmMinus = MakePill("-", 30, 34, (s, e) => SetBpm(cfg.Bpm - 2));
             bpmValueLabel = new Label
             {
                 Text = cfg.Bpm + " BPM",
                 AutoSize = false,
-                Width = 74,
+                Width = 72,
                 Height = 34,
                 TextAlign = ContentAlignment.MiddleCenter,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
                 ForeColor = UiTheme.TextMain,
-                Margin = new Padding(2, 0, 2, 0)
+                BackColor = UiTheme.BgPanel,
+                Margin = new Padding(1, 0, 1, 0)
             };
-            var bpmPlus = MakePill("+", 32, 34, (s, e) => SetBpm(cfg.Bpm + 2));
+            var bpmPlus = MakePill("+", 30, 34, (s, e) => SetBpm(cfg.Bpm + 2));
 
-            var tapBtn = MakePill("Tap (T)", 76, 34, (s, e) => HandleTapTempo());
-            var syncBtn = MakePill("Sync (B)", 78, 34, (s, e) => SyncBeat());
-            autoChaosBtn = MakePill("Auto-Chaos", 104, 34, (s, e) => ToggleAutoChaos());
-            var randomBtn = MakePill("Surprise (R)", 106, 34, (s, e) => RandomizeCombo());
+            var tapBtn = MakePill("Tap (T)", 72, 34, (s, e) => HandleTapTempo());
+            var syncBtn = MakePill("Sync (B)", 74, 34, (s, e) => SyncBeat());
+            var bgQuickBtn = MakePill("Next BG", 78, 34, (s, e) => CycleBackground());
+            autoChaosBtn = MakePill("Chaos", 78, 34, (s, e) => ToggleAutoChaos());
+            var randomBtn = MakePill("Surprise (R)", 102, 34, (s, e) => RandomizeCombo());
             randomBtn.UseGradient = true;
             randomBtn.FillColor = UiTheme.AccentPurple;
             randomBtn.FillColor2 = UiTheme.AccentPink;
 
-            var burstBtn = MakePill("Burst (F)", 84, 34, (s, e) => renderer.SpawnBurst(stagePanel.Width / 2f, stagePanel.Height * 0.45f, activeSkin, 36));
-            playPauseBtn = MakePill("Pause", 74, 34, (s, e) => ToggleAnimPlay());
+            var burstBtn = MakePill("Burst (F)", 78, 34, (s, e) => renderer.SpawnBurst(stagePanel.Width / 2f, stagePanel.Height * 0.45f, activeSkin, 36));
+            playPauseBtn = MakePill("Pause", 70, 34, (s, e) => ToggleAnimPlay());
 
-            topFlow.Controls.AddRange(new Control[] { bpmMinus, bpmValueLabel, bpmPlus, tapBtn, syncBtn, autoChaosBtn, randomBtn, burstBtn, playPauseBtn });
+            topFlow.Controls.AddRange(new Control[] { bpmMinus, bpmValueLabel, bpmPlus, tapBtn, syncBtn, bgQuickBtn, autoChaosBtn, randomBtn, burstBtn, playPauseBtn });
             topBar.Controls.Add(topFlow);
+            topWrap.Controls.Add(topBar);
 
-            // === LEFT PANEL (Custom Pill Tabs — ZERO white WinForms TabControl!) ===
-            var leftPanel = new Panel
+            // === LEFT FLOATING PANEL (Skins / Custom / BG / Settings) ===
+            var leftWrap = new Panel { Dock = DockStyle.Left, Width = 318, BackColor = UiTheme.BgDeep, Padding = new Padding(0, 0, 10, 0) };
+            var leftPanel = new RoundedPanel
             {
-                Dock = DockStyle.Left,
-                Width = 304,
-                BackColor = UiTheme.BgPanel,
-                Padding = new Padding(12, 10, 12, 10)
+                Dock = DockStyle.Fill,
+                CornerRadius = 18,
+                Padding = new Padding(11, 10, 11, 10)
             };
 
             var tabRow = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 42,
+                Height = 40,
                 WrapContents = false,
-                BackColor = Color.Transparent
+                BackColor = UiTheme.BgPanel
             };
 
-            tabSkinsBtn = MakePill("Skins", 88, 32, (s, e) => SwitchLeftTab(0));
-            tabCustomBtn = MakePill("Customize", 92, 32, (s, e) => SwitchLeftTab(1));
-            tabSettingsBtn = MakePill("Settings", 88, 32, (s, e) => SwitchLeftTab(2));
-            tabRow.Controls.AddRange(new Control[] { tabSkinsBtn, tabCustomBtn, tabSettingsBtn });
+            tabSkinsBtn = MakePill("Skins", 66, 30, (s, e) => SwitchLeftTab(0));
+            tabCustomBtn = MakePill("Custom", 72, 30, (s, e) => SwitchLeftTab(1));
+            tabBgBtn = MakePill("BG", 52, 30, (s, e) => SwitchLeftTab(2));
+            tabSettingsBtn = MakePill("Settings", 76, 30, (s, e) => SwitchLeftTab(3));
+            foreach (var tb in new[] { tabSkinsBtn, tabCustomBtn, tabBgBtn, tabSettingsBtn })
+            {
+                tb.Font = new Font("Segoe UI", 8.3f, FontStyle.Bold);
+                tb.Margin = new Padding(2, 2, 2, 2);
+            }
+            tabRow.Controls.AddRange(new Control[] { tabSkinsBtn, tabCustomBtn, tabBgBtn, tabSettingsBtn });
 
             var leftBody = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.BgPanel };
-
             skinsScroll = new DarkScrollPanel { Dock = DockStyle.Fill };
             customScroll = new DarkScrollPanel { Dock = DockStyle.Fill };
+            bgScroll = new DarkScrollPanel { Dock = DockStyle.Fill };
             settingsScroll = new DarkScrollPanel { Dock = DockStyle.Fill };
 
             BuildCustomizerContent();
             BuildSettingsContent();
 
-            leftBody.Controls.AddRange(new Control[] { skinsScroll, customScroll, settingsScroll });
+            leftBody.Controls.AddRange(new Control[] { skinsScroll, customScroll, bgScroll, settingsScroll });
             leftPanel.Controls.Add(leftBody);
             leftPanel.Controls.Add(tabRow);
+            leftWrap.Controls.Add(leftPanel);
 
-            // === RIGHT PANEL (50 Dances & Emotes) ===
-            var rightPanel = new Panel
+            // === RIGHT FLOATING PANEL (50 Dances & Emotes) ===
+            var rightWrap = new Panel { Dock = DockStyle.Right, Width = 328, BackColor = UiTheme.BgDeep, Padding = new Padding(10, 0, 0, 0) };
+            var rightPanel = new RoundedPanel
             {
-                Dock = DockStyle.Right,
-                Width = 318,
-                BackColor = UiTheme.BgPanel,
-                Padding = new Padding(12, 10, 12, 10)
+                Dock = DockStyle.Fill,
+                CornerRadius = 18,
+                Padding = new Padding(11, 10, 11, 10)
             };
             BuildEmotesPanel(rightPanel);
+            rightWrap.Controls.Add(rightPanel);
 
-            // === CENTER STAGE + AUDIO + CHOREO ===
+            // === CENTER STAGE + FLOATING BOTTOM BARS ===
             var centerPanel = new Panel
             {
                 Dock = DockStyle.Fill,
-                BackColor = UiTheme.BgDeep,
-                Padding = new Padding(10)
+                BackColor = UiTheme.BgDeep
             };
 
-            var audioBar = BuildAudioBar();
-            audioBar.Dock = DockStyle.Bottom;
+            var audioWrap = new Panel { Dock = DockStyle.Bottom, Height = 60, BackColor = UiTheme.BgDeep, Padding = new Padding(0, 8, 0, 0) };
+            audioWrap.Controls.Add(BuildAudioBar());
 
-            var choreoBar = BuildChoreoBar();
-            choreoBar.Dock = DockStyle.Bottom;
+            var choreoWrap = new Panel { Dock = DockStyle.Bottom, Height = 72, BackColor = UiTheme.BgDeep, Padding = new Padding(0, 8, 0, 0) };
+            choreoWrap.Controls.Add(BuildChoreoBar());
+
+            var stageFrame = new RoundedPanel
+            {
+                Dock = DockStyle.Fill,
+                CornerRadius = 18,
+                FillColor = Color.FromArgb(14, 18, 36),
+                Padding = new Padding(3)
+            };
 
             stagePanel = new DoubleBufferedPanel
             {
@@ -264,34 +288,37 @@ namespace AnimationHub
             hudLabel = new Label
             {
                 AutoSize = true,
-                BackColor = Color.FromArgb(185, 14, 18, 38),
+                BackColor = Color.FromArgb(190, 14, 18, 38),
                 ForeColor = UiTheme.TextMain,
-                Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
-                Padding = new Padding(12, 7, 12, 7),
-                Location = new Point(16, 16)
+                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
+                Padding = new Padding(12, 6, 12, 6),
+                Location = new Point(14, 14)
             };
             stagePanel.Controls.Add(hudLabel);
 
-            centerPanel.Controls.Add(stagePanel);
-            centerPanel.Controls.Add(choreoBar);
-            centerPanel.Controls.Add(audioBar);
+            stageFrame.Controls.Add(stagePanel);
+
+            centerPanel.Controls.Add(stageFrame);
+            centerPanel.Controls.Add(choreoWrap);
+            centerPanel.Controls.Add(audioWrap);
 
             Controls.Add(centerPanel);
-            Controls.Add(rightPanel);
-            Controls.Add(leftPanel);
-            Controls.Add(topBar);
+            Controls.Add(rightWrap);
+            Controls.Add(leftWrap);
+            Controls.Add(topWrap);
         }
 
         private void SwitchLeftTab(int idx)
         {
-            activeLeftTab = idx;
             tabSkinsBtn.Active = idx == 0; tabSkinsBtn.Invalidate();
             tabCustomBtn.Active = idx == 1; tabCustomBtn.Invalidate();
-            tabSettingsBtn.Active = idx == 2; tabSettingsBtn.Invalidate();
+            tabBgBtn.Active = idx == 2; tabBgBtn.Invalidate();
+            tabSettingsBtn.Active = idx == 3; tabSettingsBtn.Invalidate();
 
             skinsScroll.Visible = idx == 0;
             customScroll.Visible = idx == 1;
-            settingsScroll.Visible = idx == 2;
+            bgScroll.Visible = idx == 2;
+            settingsScroll.Visible = idx == 3;
         }
 
         private void BuildCustomizerContent()
@@ -299,29 +326,19 @@ namespace AnimationHub
             var host = customScroll.Content;
             int y = 6;
 
-            var hdr = new Label { Text = "SKIN CUSTOMIZER", ForeColor = UiTheme.AccentCyan, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), Location = new Point(4, y), AutoSize = true };
-            host.Controls.Add(hdr);
-            y += 28;
+            host.Controls.Add(new Label { Text = "SKIN CUSTOMIZER", ForeColor = UiTheme.AccentCyan, Font = new Font("Segoe UI", 9.2f, FontStyle.Bold), Location = new Point(4, y), AutoSize = true });
+            y += 26;
 
-            host.Controls.Add(new Label { Text = "Character Name", ForeColor = UiTheme.TextMuted, Location = new Point(4, y), AutoSize = true });
-            y += 20;
-
-            customNameBox = new TextBox
+            customNameBox = new ModernTextBox
             {
                 Location = new Point(4, y),
-                Width = 256,
-                BackColor = UiTheme.BgCard,
-                ForeColor = UiTheme.TextMain,
-                BorderStyle = BorderStyle.FixedSingle,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                Text = "My Hero"
+                Size = new Size(262, 34),
+                Placeholder = "Custom skin name..."
             };
             host.Controls.Add(customNameBox);
-            y += 34;
+            y += 42;
 
-            host.Controls.Add(new Label { Text = "Body Shape (click to cycle)", ForeColor = UiTheme.TextMuted, Location = new Point(4, y), AutoSize = true });
-            y += 20;
-            customShapeBtn = MakePill("Shape: Pill", 256, 34, (s, e) =>
+            customShapeBtn = MakePill("Shape: Pill", 262, 34, (s, e) =>
             {
                 var vals = (BodyShape[])Enum.GetValues(typeof(BodyShape));
                 int next = (Array.IndexOf(vals, activeSkin.Shape) + 1) % vals.Length;
@@ -330,11 +347,9 @@ namespace AnimationHub
             });
             customShapeBtn.Location = new Point(4, y);
             host.Controls.Add(customShapeBtn);
-            y += 42;
+            y += 40;
 
-            host.Controls.Add(new Label { Text = "Hat / Accessory (click to cycle)", ForeColor = UiTheme.TextMuted, Location = new Point(4, y), AutoSize = true });
-            y += 20;
-            customAccBtn = MakePill("Accessory: None", 256, 34, (s, e) =>
+            customAccBtn = MakePill("Accessory: None", 262, 34, (s, e) =>
             {
                 var vals = (AccessoryType[])Enum.GetValues(typeof(AccessoryType));
                 int next = (Array.IndexOf(vals, activeSkin.Accessory) + 1) % vals.Length;
@@ -343,23 +358,23 @@ namespace AnimationHub
             });
             customAccBtn.Location = new Point(4, y);
             host.Controls.Add(customAccBtn);
-            y += 44;
+            y += 46;
 
             host.Controls.Add(new Label { Text = "Colors (click to pick)", ForeColor = UiTheme.TextMuted, Location = new Point(4, y), AutoSize = true });
             y += 22;
 
             colPrimaryBtn = MakeColorPill("Primary Color", 4, y, () => activeSkin.Primary, c => { activeSkin.Primary = c; RebuildSkinList(); });
-            y += 40;
+            y += 38;
             colSecondaryBtn = MakeColorPill("Secondary Color", 4, y, () => activeSkin.Secondary, c => { activeSkin.Secondary = c; RebuildSkinList(); });
-            y += 40;
+            y += 38;
             colLimbBtn = MakeColorPill("Limbs Color", 4, y, () => activeSkin.LimbColor, c => { activeSkin.LimbColor = c; });
-            y += 40;
+            y += 38;
             colAccentBtn = MakeColorPill("Accent / Glow", 4, y, () => activeSkin.Accent, c => { activeSkin.Accent = c; activeSkin.Glow = c; });
-            y += 48;
+            y += 46;
 
-            var saveBtn = MakePill("Save as New Skin", 256, 38, (s, e) =>
+            var saveBtn = MakePill("Save as New Skin", 262, 38, (s, e) =>
             {
-                string name = string.IsNullOrWhiteSpace(customNameBox.Text) ? "Custom #" + (skins.Count + 1) : customNameBox.Text.Trim();
+                string name = string.IsNullOrWhiteSpace(customNameBox.InputText) ? "Custom #" + (skins.Count + 1) : customNameBox.InputText.Trim();
                 var copy = activeSkin.Clone("custom-" + DateTime.Now.Ticks, name);
                 skins.Insert(0, copy);
                 SelectSkin(copy);
@@ -371,10 +386,113 @@ namespace AnimationHub
             saveBtn.FillColor2 = UiTheme.AccentPurple;
             saveBtn.Location = new Point(4, y);
             host.Controls.Add(saveBtn);
-            y += 50;
+            y += 48;
 
             host.Controls.AddRange(new Control[] { colPrimaryBtn, colSecondaryBtn, colLimbBtn, colAccentBtn });
             customScroll.RefreshScrollBounds(y);
+        }
+
+        private void RebuildBgList()
+        {
+            var host = bgScroll.Content;
+            host.SuspendLayout();
+            host.Controls.Clear();
+
+            int y = 6;
+            host.Controls.Add(new Label { Text = "STAGE BACKGROUNDS", ForeColor = UiTheme.AccentCyan, Font = new Font("Segoe UI", 9.2f, FontStyle.Bold), Location = new Point(4, y), AutoSize = true });
+            y += 26;
+
+            var loadImgBtn = MakePill("Load Custom Image (PNG/JPG)", 262, 36, (s, e) => LoadCustomBgDialog());
+            loadImgBtn.UseGradient = true;
+            loadImgBtn.FillColor = UiTheme.AccentPurple;
+            loadImgBtn.FillColor2 = UiTheme.AccentPink;
+            loadImgBtn.Location = new Point(4, y);
+            host.Controls.Add(loadImgBtn);
+            y += 42;
+
+            if (renderer.HasCustomBg)
+            {
+                var clearImgBtn = MakePill("Remove Custom Image", 262, 30, (s, e) =>
+                {
+                    renderer.ClearCustomBg();
+                    RebuildBgList();
+                    UpdateHud();
+                });
+                clearImgBtn.Location = new Point(4, y);
+                host.Controls.Add(clearImgBtn);
+                y += 36;
+            }
+
+            bgStatusLabel = new Label
+            {
+                Text = renderer.HasCustomBg ? "Active: Custom Image" : "Active: " + activeTheme.Name,
+                ForeColor = UiTheme.TextMuted,
+                Location = new Point(4, y),
+                AutoSize = true
+            };
+            host.Controls.Add(bgStatusLabel);
+            y += 24;
+
+            int col = 0, row = 0;
+            int cardW = 128, cardH = 54, gap = 8;
+
+            foreach (var th in themes)
+            {
+                StageTheme theme = th;
+                var card = new BgThemeCard(theme)
+                {
+                    Selected = !renderer.HasCustomBg && theme.Id == activeTheme.Id,
+                    Size = new Size(cardW, cardH),
+                    Location = new Point(4 + col * (cardW + gap), y + row * (cardH + gap))
+                };
+                card.Click += (s, e) =>
+                {
+                    renderer.ClearCustomBg();
+                    activeTheme = theme;
+                    RebuildBgList();
+                    UpdateHud();
+                };
+                host.Controls.Add(card);
+                col++;
+                if (col >= 2) { col = 0; row++; }
+            }
+
+            int totalH = y + (row + (col > 0 ? 1 : 0)) * (cardH + gap) + 16;
+            host.ResumeLayout();
+            bgScroll.RefreshScrollBounds(totalH);
+        }
+
+        private void LoadCustomBgDialog()
+        {
+            using (var dlg = new OpenFileDialog
+            {
+                Title = "Choose Background Image",
+                Filter = "Image Files (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp|All Files (*.*)|*.*"
+            })
+            {
+                if (dlg.ShowDialog(this) == DialogResult.OK)
+                {
+                    try
+                    {
+                        renderer.SetCustomBg(dlg.FileName);
+                        RebuildBgList();
+                        UpdateHud();
+                    }
+                    catch
+                    {
+                        MessageBox.Show(this, "Could not load that image file.", "Background Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                }
+            }
+        }
+
+        private void CycleBackground()
+        {
+            renderer.ClearCustomBg();
+            int idx = (themes.IndexOf(activeTheme) + 1) % themes.Count;
+            activeTheme = themes[idx];
+            RebuildBgList();
+            UpdateHud();
         }
 
         private PillButton MakeColorPill(string text, int x, int y, Func<Color> getter, Action<Color> setter)
@@ -383,7 +501,7 @@ namespace AnimationHub
             {
                 Text = text,
                 Location = new Point(x, y),
-                Size = new Size(256, 34),
+                Size = new Size(262, 32),
                 CornerRadius = 12
             };
             btn.Click += (s, e) =>
@@ -404,7 +522,7 @@ namespace AnimationHub
         private void SyncCustomizerFromActiveSkin()
         {
             if (customNameBox == null) return;
-            customNameBox.Text = activeSkin.Name;
+            customNameBox.InputText = activeSkin.Name;
             customShapeBtn.Text = "Shape: " + activeSkin.Shape;
             customAccBtn.Text = "Accessory: " + activeSkin.Accessory;
             colPrimaryBtn.FillColor = activeSkin.Primary; colPrimaryBtn.Invalidate();
@@ -427,16 +545,6 @@ namespace AnimationHub
             AddModernSlider(host, "Squad Clones", 1, 5, cfg.Squad, ref y, v => { cfg.Squad = v; return v + " dancer(s)"; });
 
             y += 6;
-            themeCycleBtn = MakePill("Stage: " + activeTheme.Name, 256, 34, (s, e) =>
-            {
-                int idx = (themes.IndexOf(activeTheme) + 1) % themes.Count;
-                activeTheme = themes[idx];
-                themeCycleBtn.Text = "Stage: " + activeTheme.Name;
-            });
-            themeCycleBtn.Location = new Point(4, y);
-            host.Controls.Add(themeCycleBtn);
-            y += 46;
-
             AddModernToggle(host, "Particles & Confetti", cfg.FxParticles, ref y, v => cfg.FxParticles = v);
             AddModernToggle(host, "Beat Visualizer Ring", cfg.FxBeatRing, ref y, v => cfg.FxBeatRing = v);
             AddModernToggle(host, "Motion Trails", cfg.FxTrails, ref y, v => cfg.FxTrails = v);
@@ -457,11 +565,11 @@ namespace AnimationHub
                 Value = initial,
                 ValueFormatter = onChange,
                 Location = new Point(4, y),
-                Width = 258
+                Width = 262
             };
             sl.ValueChanged += (s, e) => onChange(sl.Value);
             host.Controls.Add(sl);
-            y += 48;
+            y += 46;
             return sl;
         }
 
@@ -472,11 +580,11 @@ namespace AnimationHub
                 Text = text,
                 Checked = initial,
                 Location = new Point(4, y),
-                Width = 258
+                Width = 262
             };
             tg.CheckedChanged += (s, e) => onChange(tg.Checked);
             host.Controls.Add(tg);
-            y += 34;
+            y += 33;
         }
 
         private void BuildEmotesPanel(Panel panel)
@@ -486,34 +594,34 @@ namespace AnimationHub
                 Text = "DANCES & EMOTES (" + emotes.Count + ")",
                 Font = new Font("Segoe UI", 10f, FontStyle.Bold),
                 ForeColor = UiTheme.AccentPink,
+                BackColor = UiTheme.BgPanel,
                 Dock = DockStyle.Top,
                 Height = 26
             };
 
-            emoteSearchBox = new TextBox
+            var searchWrap = new Panel { Dock = DockStyle.Top, Height = 40, BackColor = UiTheme.BgPanel, Padding = new Padding(0, 2, 0, 4) };
+            emoteSearchBox = new ModernTextBox
             {
-                Dock = DockStyle.Top,
-                BackColor = UiTheme.BgCard,
-                ForeColor = UiTheme.TextMain,
-                BorderStyle = BorderStyle.FixedSingle,
-                Font = new Font("Segoe UI", 9.5f)
+                Dock = DockStyle.Fill,
+                Placeholder = "Search 50 dances..."
             };
-            emoteSearchBox.TextChanged += (s, e) => RebuildEmoteList();
+            emoteSearchBox.InputChanged += (s, e) => RebuildEmoteList();
+            searchWrap.Controls.Add(emoteSearchBox);
 
             var catFlow = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 68,
+                Height = 64,
                 WrapContents = true,
-                Padding = new Padding(0, 6, 0, 4),
-                BackColor = Color.Transparent
+                Padding = new Padding(0, 2, 0, 4),
+                BackColor = UiTheme.BgPanel
             };
 
             var catBtns = new List<PillButton>();
             foreach (var cat in EmoteCatalog.Categories)
             {
                 string c = cat;
-                var btn = MakePill(c, 84, 26, (s, e) =>
+                var btn = MakePill(c, 86, 26, (s, e) =>
                 {
                     activeCategory = c;
                     foreach (var b in catBtns) { b.Active = b.Text == activeCategory; b.Invalidate(); }
@@ -530,32 +638,32 @@ namespace AnimationHub
 
             panel.Controls.Add(emotesScroll);
             panel.Controls.Add(catFlow);
-            panel.Controls.Add(emoteSearchBox);
+            panel.Controls.Add(searchWrap);
             panel.Controls.Add(header);
         }
 
-        private Panel BuildAudioBar()
+        private Control BuildAudioBar()
         {
-            var bar = new Panel
+            var bar = new RoundedPanel
             {
-                Height = 54,
-                BackColor = UiTheme.BgPanel,
-                Padding = new Padding(10, 9, 10, 9)
+                Dock = DockStyle.Fill,
+                CornerRadius = 16,
+                Padding = new Padding(10, 8, 10, 8)
             };
 
             var flow = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 WrapContents = false,
-                BackColor = Color.Transparent
+                BackColor = UiTheme.BgPanel
             };
 
-            var loadBtn = MakePill("Load Song", 104, 34, (s, e) => LoadSongDialog());
+            var loadBtn = MakePill("Load Song", 102, 34, (s, e) => LoadSongDialog());
             loadBtn.UseGradient = true;
             loadBtn.FillColor = UiTheme.AccentPurple;
             loadBtn.FillColor2 = UiTheme.AccentPink;
 
-            songPlayBtn = MakePill("Play Song", 94, 34, (s, e) =>
+            songPlayBtn = MakePill("Play Song", 92, 34, (s, e) =>
             {
                 bool playing = audio.ToggleSong();
                 songPlayBtn.Text = playing ? "Pause Song" : "Play Song";
@@ -563,7 +671,7 @@ namespace AnimationHub
             });
             songPlayBtn.Enabled = false;
 
-            demoBtn = MakePill("Demo Beat", 100, 34, (s, e) =>
+            demoBtn = MakePill("Demo Beat", 98, 34, (s, e) =>
             {
                 bool on = audio.ToggleDemo(cfg.Bpm);
                 demoBtn.Active = on;
@@ -576,6 +684,7 @@ namespace AnimationHub
                 Text = "Load MP3/WAV or hit Demo Beat",
                 AutoSize = true,
                 ForeColor = UiTheme.TextMuted,
+                BackColor = UiTheme.BgPanel,
                 Margin = new Padding(10, 9, 8, 0)
             };
 
@@ -584,20 +693,21 @@ namespace AnimationHub
             return bar;
         }
 
-        private Panel BuildChoreoBar()
+        private Control BuildChoreoBar()
         {
-            var bar = new Panel
+            var bar = new RoundedPanel
             {
-                Height = 68,
-                BackColor = Color.FromArgb(15, 19, 36),
+                Dock = DockStyle.Fill,
+                CornerRadius = 16,
+                FillColor = Color.FromArgb(15, 19, 36),
                 Padding = new Padding(10, 6, 10, 6)
             };
 
-            var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 28, WrapContents = false };
-            top.Controls.Add(new Label { Text = "Choreography Queue", ForeColor = UiTheme.AccentCyan, Font = new Font("Segoe UI", 8.8f, FontStyle.Bold), AutoSize = true, Margin = new Padding(2, 5, 8, 0) });
+            var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 26, WrapContents = false, BackColor = Color.FromArgb(15, 19, 36) };
+            top.Controls.Add(new Label { Text = "Choreography Queue", ForeColor = UiTheme.AccentCyan, BackColor = Color.FromArgb(15, 19, 36), Font = new Font("Segoe UI", 8.6f, FontStyle.Bold), AutoSize = true, Margin = new Padding(2, 4, 8, 0) });
 
             PillButton runBtn = null;
-            runBtn = MakePill("Run Queue", 90, 24, (s, e) =>
+            runBtn = MakePill("Run Queue", 88, 22, (s, e) =>
             {
                 if (queue.Count == 0) return;
                 queueRunning = !queueRunning;
@@ -612,16 +722,16 @@ namespace AnimationHub
                 runBtn.Invalidate();
                 RebuildQueueChips();
             });
-            runBtn.Font = new Font("Segoe UI", 8f, FontStyle.Bold);
+            runBtn.Font = new Font("Segoe UI", 7.8f, FontStyle.Bold);
 
-            var clearBtn = MakePill("Clear", 64, 24, (s, e) =>
+            var clearBtn = MakePill("Clear", 60, 22, (s, e) =>
             {
                 queue.Clear();
                 queueRunning = false;
                 runBtn.Active = false; runBtn.Text = "Run Queue"; runBtn.Invalidate();
                 RebuildQueueChips();
             });
-            clearBtn.Font = new Font("Segoe UI", 8f, FontStyle.Bold);
+            clearBtn.Font = new Font("Segoe UI", 7.8f, FontStyle.Bold);
 
             top.Controls.AddRange(new Control[] { runBtn, clearBtn });
 
@@ -629,7 +739,7 @@ namespace AnimationHub
             {
                 Dock = DockStyle.Fill,
                 WrapContents = false,
-                BackColor = Color.Transparent
+                BackColor = Color.FromArgb(15, 19, 36)
             };
 
             bar.Controls.Add(queuePanel);
@@ -645,7 +755,7 @@ namespace AnimationHub
             host.Controls.Clear();
 
             int col = 0, row = 0;
-            int cardW = 128, cardH = 62, gap = 8;
+            int cardW = 132, cardH = 62, gap = 8;
 
             foreach (var sk in skins)
             {
@@ -670,13 +780,13 @@ namespace AnimationHub
 
         private void RebuildEmoteList()
         {
-            string q = emoteSearchBox != null ? emoteSearchBox.Text.Trim().ToLowerInvariant() : "";
+            string q = emoteSearchBox != null ? emoteSearchBox.InputText.Trim().ToLowerInvariant() : "";
             var host = emotesScroll.Content;
             host.SuspendLayout();
             host.Controls.Clear();
 
             int col = 0, row = 0;
-            int cardW = 136, cardH = 58, gap = 7;
+            int cardW = 138, cardH = 58, gap = 7;
 
             foreach (var em in emotes)
             {
@@ -708,7 +818,7 @@ namespace AnimationHub
             queuePanel.Controls.Clear();
             if (queue.Count == 0)
             {
-                queuePanel.Controls.Add(new Label { Text = "Click +Q on any dance to chain moves on the beat", ForeColor = UiTheme.TextMuted, AutoSize = true, Margin = new Padding(2, 6, 0, 0) });
+                queuePanel.Controls.Add(new Label { Text = "Click +Q on any dance to chain moves on the beat", ForeColor = UiTheme.TextMuted, BackColor = Color.FromArgb(15, 19, 36), AutoSize = true, Margin = new Padding(2, 5, 0, 0) });
                 return;
             }
             for (int i = 0; i < queue.Count; i++)
@@ -758,7 +868,8 @@ namespace AnimationHub
 
         private void UpdateHud()
         {
-            hudLabel.Text = activeSkin.Name + "  •  " + activeEmote.Name + "  •  " + cfg.Bpm + " BPM";
+            string bgName = renderer.HasCustomBg ? "Custom BG" : activeTheme.Name;
+            hudLabel.Text = activeSkin.Name + "  •  " + activeEmote.Name + "  •  " + cfg.Bpm + " BPM  •  " + bgName;
         }
 
         private void LoadSongDialog()
@@ -811,7 +922,7 @@ namespace AnimationHub
         {
             autoChaos = !autoChaos;
             autoChaosBtn.Active = autoChaos;
-            autoChaosBtn.Text = autoChaos ? "Chaos: ON" : "Auto-Chaos";
+            autoChaosBtn.Text = autoChaos ? "Chaos: ON" : "Chaos";
             autoChaosBtn.Invalidate();
         }
 
@@ -825,8 +936,10 @@ namespace AnimationHub
         {
             SelectSkin(skins[rng.Next(skins.Count)]);
             SelectEmote(emotes[rng.Next(emotes.Count)]);
+            renderer.ClearCustomBg();
             activeTheme = themes[rng.Next(themes.Count)];
-            if (themeCycleBtn != null) themeCycleBtn.Text = "Stage: " + activeTheme.Name;
+            RebuildBgList();
+            UpdateHud();
         }
 
         private void OnHotKey(object sender, KeyEventArgs e)

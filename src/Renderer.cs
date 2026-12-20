@@ -41,8 +41,34 @@ namespace AnimationHub
         private readonly Random rng = new Random();
         private bool hasSmoothed;
         private Pose smoothedPose;
+        private float prevCharY;
+        private float secondaryBounce;
+        private Image customBgImage;
 
         private static readonly Color InkOutline = Color.FromArgb(20, 17, 38);
+
+        public bool HasCustomBg { get { return customBgImage != null; } }
+
+        public void SetCustomBg(string filePath)
+        {
+            ClearCustomBg();
+            if (!string.IsNullOrEmpty(filePath))
+            {
+                using (var raw = Image.FromFile(filePath))
+                {
+                    customBgImage = new Bitmap(raw);
+                }
+            }
+        }
+
+        public void ClearCustomBg()
+        {
+            if (customBgImage != null)
+            {
+                try { customBgImage.Dispose(); } catch { }
+                customBgImage = null;
+            }
+        }
 
         public void SpawnBurst(float x, float y, Skin skin, int count)
         {
@@ -90,15 +116,27 @@ namespace AnimationHub
             g.ScaleTransform(zoom, zoom);
             g.TranslateTransform(-width / 2f, -height / 2f);
 
-            // 1. Rich backdrop gradient
-            using (var bg = new LinearGradientBrush(new Rectangle(-40, -40, width + 80, height + 80), theme.Top, theme.Bottom, 90f))
+            // 1. Rich backdrop gradient OR user's Custom BG Image
+            if (customBgImage != null)
             {
-                bg.InterpolationColors = new ColorBlend
+                DrawCoverImage(g, customBgImage, -20, -20, width + 40, height + 40);
+                // Subtle dark vignette so the character & neon FX pop over any wallpaper
+                using (var dim = new LinearGradientBrush(new Rectangle(-20, -20, width + 40, height + 40), Color.FromArgb(85, 8, 10, 24), Color.FromArgb(140, 8, 10, 24), 90f))
                 {
-                    Colors = new[] { theme.Top, theme.Mid, theme.Bottom },
-                    Positions = new[] { 0f, 0.55f, 1f }
-                };
-                g.FillRectangle(bg, -40, -40, width + 80, height + 80);
+                    g.FillRectangle(dim, -20, -20, width + 40, height + 40);
+                }
+            }
+            else
+            {
+                using (var bg = new LinearGradientBrush(new Rectangle(-40, -40, width + 80, height + 80), theme.Top, theme.Bottom, 90f))
+                {
+                    bg.InterpolationColors = new ColorBlend
+                    {
+                        Colors = new[] { theme.Top, theme.Mid, theme.Bottom },
+                        Positions = new[] { 0f, 0.55f, 1f }
+                    };
+                    g.FillRectangle(bg, -40, -40, width + 80, height + 80);
+                }
             }
 
             // 2. Spotlights
@@ -136,6 +174,11 @@ namespace AnimationHub
             float alpha = 1f - Math.Min(0.92f, Math.Max(0.08f, cfg.Smooth / 100f));
             smoothedPose = hasSmoothed ? Pose.Lerp(smoothedPose, raw, alpha) : raw;
             hasSmoothed = true;
+
+            // Secondary follow-through bounce (makes head & accessories feel juicy!)
+            float velY = smoothedPose.Y - prevCharY;
+            prevCharY = smoothedPose.Y;
+            secondaryBounce = secondaryBounce * 0.78f + Math.Max(-10f, Math.Min(10f, velY * 0.45f)) * 0.22f;
 
             // 6. Motion Trails
             if (cfg.FxTrails)
@@ -192,7 +235,7 @@ namespace AnimationHub
                 g.TranslateTransform(cx, cy);
                 bool mirror = cfg.FxMirror && (cfg.Squad == 1 || i % 2 == 1);
                 g.ScaleTransform((mirror ? -1f : 1f) * totalScale, totalScale);
-                DrawCharacter(g, skin, p, beatPhase);
+                DrawCharacter(g, skin, p, beatPhase, secondaryBounce);
                 g.Restore(st);
             }
 
@@ -352,8 +395,30 @@ namespace AnimationHub
             return Math.Max(ly, ry) * p.SquashY;
         }
 
+        private static void DrawCoverImage(Graphics g, Image img, int x, int y, int w, int h)
+        {
+            float imgRatio = (float)img.Width / Math.Max(1, img.Height);
+            float boxRatio = (float)w / Math.Max(1, h);
+            float drawW, drawH, drawX, drawY;
+            if (imgRatio > boxRatio)
+            {
+                drawH = h;
+                drawW = h * imgRatio;
+                drawX = x - (drawW - w) / 2f;
+                drawY = y;
+            }
+            else
+            {
+                drawW = w;
+                drawH = w / imgRatio;
+                drawX = x;
+                drawY = y - (drawH - h) / 2f;
+            }
+            g.DrawImage(img, drawX, drawY, drawW, drawH);
+        }
+
         // === STYLISTIC GAME CHARACTER RENDERER ===
-        private static void DrawCharacter(Graphics g, Skin skin, Pose pose, float beatPhase)
+        private static void DrawCharacter(Graphics g, Skin skin, Pose pose, float beatPhase, float followThroughY)
         {
             GraphicsState st = g.Save();
             g.RotateTransform(pose.Rot * 57.29578f);
@@ -395,19 +460,19 @@ namespace AnimationHub
             float shoulderSpread = 24f * (1f - Math.Abs(pose.Facing) * 0.25f);
 
             // Back Arms (drawn BEHIND torso for true 3D overlap on Floss, Griddy, Moonwalk)
-            if (!pose.LArmInFront) DrawArmWithGlove(g, -shoulderSpread, -20f, pose.LArm, pose.LForearm, skin.Primary, gloveColor);
-            if (!pose.RArmInFront) DrawArmWithGlove(g, shoulderSpread, -20f, pose.RArm, pose.RForearm, skin.Primary, gloveColor);
+            if (!pose.LArmInFront) DrawArmWithGlove(g, -shoulderSpread, -20f + pose.LShoulderY, pose.LArm, pose.LForearm, skin.Primary, gloveColor, pose.LHand);
+            if (!pose.RArmInFront) DrawArmWithGlove(g, shoulderSpread, -20f + pose.RShoulderY, pose.RArm, pose.RForearm, skin.Primary, gloveColor, pose.RHand);
 
             // Sculpted Torso with Outline + Cel Shading + Shoulder Pads
             DrawTorso(g, skin, pose.Facing);
 
             // Front Arms (drawn IN FRONT of torso)
-            if (pose.LArmInFront) DrawArmWithGlove(g, -shoulderSpread, -20f, pose.LArm, pose.LForearm, skin.Primary, gloveColor);
-            if (pose.RArmInFront) DrawArmWithGlove(g, shoulderSpread, -20f, pose.RArm, pose.RForearm, skin.Primary, gloveColor);
+            if (pose.LArmInFront) DrawArmWithGlove(g, -shoulderSpread, -20f + pose.LShoulderY, pose.LArm, pose.LForearm, skin.Primary, gloveColor, pose.LHand);
+            if (pose.RArmInFront) DrawArmWithGlove(g, shoulderSpread, -20f + pose.RShoulderY, pose.RArm, pose.RForearm, skin.Primary, gloveColor, pose.RHand);
 
-            // Head
+            // Head (with subtle secondary follow-through bounce!)
             GraphicsState headSt = g.Save();
-            g.TranslateTransform(pose.Facing * 3f, -58f + pose.HeadBob * 0.5f);
+            g.TranslateTransform(pose.Facing * 3f, -58f + pose.HeadBob * 0.5f + followThroughY * 0.6f);
             g.RotateTransform(pose.HeadTilt * 57.29578f);
 
             DrawHead(g, skin, pose.Face, beatPhase, pose.Facing);
@@ -474,7 +539,7 @@ namespace AnimationHub
             g.Restore(footSt);
         }
 
-        private static void DrawArmWithGlove(Graphics g, float x, float y, float a1, float a2, Color sleeveColor, Color gloveColor)
+        private static void DrawArmWithGlove(Graphics g, float x, float y, float a1, float a2, Color sleeveColor, Color gloveColor, HandGesture gesture)
         {
             float jx = x + (float)Math.Sin(a1) * 24f;
             float jy = y + (float)Math.Cos(a1) * 24f;
@@ -491,17 +556,61 @@ namespace AnimationHub
                 g.DrawLines(fillPen, pts);
             }
 
-            // Stylized rounded glove/hand
-            var handRect = new RectangleF(ex - 9f, ey - 9f, 18f, 18f);
-            using (var br = new LinearGradientBrush(handRect, Lighten(gloveColor, 15), Darken(gloveColor, 18), 45f))
-            using (var outPen = new Pen(InkOutline, 3f))
+            // Stylized Glove / Hand Gesture
+            if (gesture == HandGesture.Goggles)
             {
-                g.FillEllipse(br, handRect);
-                g.DrawEllipse(outPen, handRect);
+                // Griddy OK-goggles ring!
+                using (var outPen = new Pen(InkOutline, 7.5f))
+                using (var ringPen = new Pen(gloveColor, 4.2f))
+                {
+                    g.DrawEllipse(outPen, ex - 8f, ey - 8f, 16f, 16f);
+                    g.DrawEllipse(ringPen, ex - 8f, ey - 8f, 16f, 16f);
+                }
             }
-            using (var shine = new SolidBrush(Color.FromArgb(90, 255, 255, 255)))
+            else if (gesture == HandGesture.LHand)
             {
-                g.FillEllipse(shine, ex - 5f, ey - 6f, 6f, 4f);
+                // Iconic L-shape hand for Take The L
+                using (var outPen = new Pen(InkOutline, 8.5f))
+                using (var fPen = new Pen(gloveColor, 4.8f))
+                {
+                    outPen.StartCap = outPen.EndCap = fPen.StartCap = fPen.EndCap = LineCap.Round;
+                    outPen.LineJoin = fPen.LineJoin = LineJoin.Round;
+                    var pts = new[] { new PointF(ex - 4f, ey - 14f), new PointF(ex - 4f, ey + 2f), new PointF(ex + 10f, ey + 2f) };
+                    g.DrawLines(outPen, pts);
+                    g.DrawLines(fPen, pts);
+                }
+            }
+            else if (gesture == HandGesture.Point)
+            {
+                // Disco / Victory pointing finger
+                var handRect = new RectangleF(ex - 8f, ey - 8f, 16f, 16f);
+                using (var br = new SolidBrush(gloveColor))
+                using (var outPen = new Pen(InkOutline, 3f))
+                using (var fOut = new Pen(InkOutline, 7.5f))
+                using (var fIn = new Pen(gloveColor, 4f))
+                {
+                    fOut.StartCap = fOut.EndCap = fIn.StartCap = fIn.EndCap = LineCap.Round;
+                    float dx = (float)Math.Sin(a1 + a2) * 14f;
+                    float dy = (float)Math.Cos(a1 + a2) * 14f;
+                    g.DrawLine(fOut, ex, ey, ex + dx, ey + dy);
+                    g.DrawLine(fIn, ex, ey, ex + dx, ey + dy);
+                    g.FillEllipse(br, handRect);
+                    g.DrawEllipse(outPen, handRect);
+                }
+            }
+            else
+            {
+                var handRect = new RectangleF(ex - 9f, ey - 9f, 18f, 18f);
+                using (var br = new LinearGradientBrush(handRect, Lighten(gloveColor, 15), Darken(gloveColor, 18), 45f))
+                using (var outPen = new Pen(InkOutline, 3f))
+                {
+                    g.FillEllipse(br, handRect);
+                    g.DrawEllipse(outPen, handRect);
+                }
+                using (var shine = new SolidBrush(Color.FromArgb(90, 255, 255, 255)))
+                {
+                    g.FillEllipse(shine, ex - 5f, ey - 6f, 6f, 4f);
+                }
             }
         }
 

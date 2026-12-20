@@ -7,16 +7,27 @@ namespace AnimationHub
 {
     public static class UiTheme
     {
-        public static readonly Color BgDeep = Color.FromArgb(11, 14, 26);
-        public static readonly Color BgPanel = Color.FromArgb(19, 23, 42);
-        public static readonly Color BgCard = Color.FromArgb(29, 36, 66);
+        public static readonly Color BgDeep = Color.FromArgb(9, 11, 22);
+        public static readonly Color BgPanel = Color.FromArgb(18, 22, 40);
+        public static readonly Color BgCard = Color.FromArgb(28, 35, 64);
         public static readonly Color BgCardHover = Color.FromArgb(42, 52, 92);
-        public static readonly Color BorderSubtle = Color.FromArgb(52, 64, 110);
+        public static readonly Color BorderSubtle = Color.FromArgb(50, 62, 108);
         public static readonly Color AccentPink = Color.FromArgb(255, 86, 165);
         public static readonly Color AccentCyan = Color.FromArgb(72, 224, 234);
         public static readonly Color AccentPurple = Color.FromArgb(148, 102, 255);
+        public static readonly Color AccentOrange = Color.FromArgb(255, 159, 64);
+        public static readonly Color AccentMint = Color.FromArgb(78, 242, 184);
         public static readonly Color TextMain = Color.FromArgb(244, 246, 255);
         public static readonly Color TextMuted = Color.FromArgb(148, 162, 202);
+
+        public static Color CategoryColor(string cat)
+        {
+            if (cat == "Popular") return AccentPink;
+            if (cat == "Dance") return AccentCyan;
+            if (cat == "Chaos") return AccentOrange;
+            if (cat == "Acrobatic") return AccentPurple;
+            return AccentMint;
+        }
 
         public static GraphicsPath RoundPath(RectangleF r, float radius)
         {
@@ -462,10 +473,13 @@ namespace AnimationHub
             }
 
             using (var fName = new Font("Segoe UI", 8.6f, FontStyle.Bold))
-            using (var fCat = new Font("Segoe UI", 7.4f))
+            using (var fCat = new Font("Segoe UI", 7.3f, FontStyle.Bold))
             {
                 TextRenderer.DrawText(g, EmoteData.Name, fName, new Rectangle(9, 7, Width - 16, 20), UiTheme.TextMain, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-                TextRenderer.DrawText(g, EmoteData.Category, fCat, new Rectangle(9, 31, Width - 52, 18), UiTheme.TextMuted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+                Color catCol = UiTheme.CategoryColor(EmoteData.Category);
+                using (var dotBr = new SolidBrush(catCol))
+                    g.FillEllipse(dotBr, 10, 36, 7, 7);
+                TextRenderer.DrawText(g, EmoteData.Category, fCat, new Rectangle(20, 31, Width - 62, 18), catCol, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
             }
 
             var qr = QueueRect;
@@ -477,6 +491,166 @@ namespace AnimationHub
             using (var fQ = new Font("Segoe UI", 7.3f, FontStyle.Bold))
             {
                 TextRenderer.DrawText(g, "+Q", fQ, Rectangle.Round(qr), addHovered ? UiTheme.BgDeep : UiTheme.AccentCyan, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+        }
+    }
+
+    // Floating rounded dark panel container with crisp border
+    public class RoundedPanel : Panel
+    {
+        public int CornerRadius { get; set; }
+        public Color FillColor { get; set; }
+        public Color BorderColor { get; set; }
+
+        public RoundedPanel()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            CornerRadius = 18;
+            FillColor = UiTheme.BgPanel;
+            BorderColor = UiTheme.BorderSubtle;
+            BackColor = UiTheme.BgDeep;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(BackColor);
+
+            var rect = new RectangleF(1f, 1f, Width - 2.5f, Height - 2.5f);
+            using (var path = UiTheme.RoundPath(rect, CornerRadius))
+            using (var br = new SolidBrush(FillColor))
+            using (var pen = new Pen(BorderColor, 1.2f))
+            {
+                g.FillPath(br, path);
+                g.DrawPath(pen, path);
+            }
+        }
+    }
+
+    // Modern rounded dark text input with placeholder support
+    public class ModernTextBox : Control
+    {
+        private readonly TextBox inner = new TextBox();
+        private bool focused;
+        private string placeholder = "";
+
+        public event EventHandler InputChanged;
+
+        public string Placeholder
+        {
+            get { return placeholder; }
+            set { placeholder = value ?? ""; Invalidate(); }
+        }
+
+        public string InputText
+        {
+            get { return inner.Text; }
+            set { inner.Text = value ?? ""; Invalidate(); }
+        }
+
+        public ModernTextBox()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            BackColor = UiTheme.BgPanel;
+            Size = new Size(256, 34);
+
+            inner.BorderStyle = BorderStyle.None;
+            inner.BackColor = UiTheme.BgCard;
+            inner.ForeColor = UiTheme.TextMain;
+            inner.Font = new Font("Segoe UI", 9.5f);
+            inner.Location = new Point(12, 8);
+            inner.Width = Width - 24;
+            inner.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+            inner.GotFocus += (s, e) => { focused = true; Invalidate(); };
+            inner.LostFocus += (s, e) => { focused = false; Invalidate(); };
+            inner.TextChanged += (s, e) =>
+            {
+                Invalidate();
+                if (InputChanged != null) InputChanged(this, EventArgs.Empty);
+            };
+            Controls.Add(inner);
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            inner.Width = Math.Max(20, Width - 24);
+            inner.Top = Math.Max(4, (Height - inner.Height) / 2);
+        }
+
+        protected override void OnClick(EventArgs e)
+        {
+            inner.Focus();
+            base.OnClick(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(BackColor);
+
+            var rect = new RectangleF(1f, 1f, Width - 2.5f, Height - 2.5f);
+            using (var path = UiTheme.RoundPath(rect, 14f))
+            using (var br = new SolidBrush(UiTheme.BgCard))
+            using (var pen = new Pen(focused ? UiTheme.AccentCyan : UiTheme.BorderSubtle, focused ? 1.6f : 1f))
+            {
+                g.FillPath(br, path);
+                g.DrawPath(pen, path);
+            }
+
+            if (string.IsNullOrEmpty(inner.Text) && !focused && !string.IsNullOrEmpty(placeholder))
+            {
+                TextRenderer.DrawText(g, placeholder, inner.Font, new Rectangle(12, 0, Width - 24, Height), UiTheme.TextMuted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+            }
+        }
+    }
+
+    // Visual Background Swatch Card
+    public class BgThemeCard : Control
+    {
+        private bool hovered;
+        public StageTheme ThemeData { get; set; }
+        public bool Selected { get; set; }
+
+        public BgThemeCard(StageTheme theme)
+        {
+            ThemeData = theme;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            Size = new Size(124, 52);
+            Cursor = Cursors.Hand;
+            BackColor = UiTheme.BgPanel;
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hovered = false; Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(BackColor);
+
+            var rect = new RectangleF(1.5f, 1.5f, Width - 3f, Height - 3f);
+            using (var path = UiTheme.RoundPath(rect, 12f))
+            using (var br = new LinearGradientBrush(rect, ThemeData.Top, ThemeData.Mid, 35f))
+            using (var pen = new Pen(Selected ? UiTheme.AccentCyan : (hovered ? ThemeData.Light1 : UiTheme.BorderSubtle), Selected ? 2.2f : 1f))
+            {
+                g.FillPath(br, path);
+                // Accent stripe on bottom
+                using (var dot1 = new SolidBrush(ThemeData.Light1))
+                using (var dot2 = new SolidBrush(ThemeData.Light2))
+                {
+                    g.FillEllipse(dot1, Width - 28, 8, 9, 9);
+                    g.FillEllipse(dot2, Width - 17, 8, 9, 9);
+                }
+                g.DrawPath(pen, path);
+            }
+
+            using (var f = new Font("Segoe UI", 8.2f, FontStyle.Bold))
+            {
+                TextRenderer.DrawText(g, ThemeData.Name, f, new Rectangle(9, 20, Width - 16, 26), Color.White, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             }
         }
     }

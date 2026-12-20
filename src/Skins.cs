@@ -123,7 +123,9 @@ namespace AnimationHub
                 new StageTheme { Id = "aurora-dream", Name = "Aurora Dream", Top = Hex("#081C2E"), Mid = Hex("#0F3D4C"), Bottom = Hex("#0B132B"), Light1 = Hex("#4EF2B8"), Light2 = Hex("#56CFE1"), Light3 = Hex("#B56BFF") },
                 new StageTheme { Id = "arcade-grid", Name = "Arcade Grid", Top = Hex("#050816"), Mid = Hex("#0C1636"), Bottom = Hex("#070A1C"), Light1 = Hex("#00F5D4"), Light2 = Hex("#4361EE"), Light3 = Hex("#F72585") },
                 new StageTheme { Id = "pastel-sky", Name = "Pastel Sky", Top = Hex("#312352"), Mid = Hex("#5A3D7A"), Bottom = Hex("#261E45"), Light1 = Hex("#FFB3C6"), Light2 = Hex("#A2D2FF"), Light3 = Hex("#CDB4DB") },
-                new StageTheme { Id = "studio-dark", Name = "Clean Studio", Top = Hex("#181C2E"), Mid = Hex("#232946"), Bottom = Hex("#141726"), Light1 = Hex("#E0E7FF"), Light2 = Hex("#94A3B8"), Light3 = Hex("#818CF8") }
+                new StageTheme { Id = "studio-dark", Name = "Clean Studio", Top = Hex("#181C2E"), Mid = Hex("#232946"), Bottom = Hex("#141726"), Light1 = Hex("#E0E7FF"), Light2 = Hex("#94A3B8"), Light3 = Hex("#818CF8") },
+                new StageTheme { Id = "lava-stage", Name = "Lava Stage", Top = Hex("#2A0808"), Mid = Hex("#6B1414"), Bottom = Hex("#1A0505"), Light1 = Hex("#FF5400"), Light2 = Hex("#FFBD00"), Light3 = Hex("#FF0054") },
+                new StageTheme { Id = "cyber-matrix", Name = "Cyber Matrix", Top = Hex("#041C14"), Mid = Hex("#0A3B2C"), Bottom = Hex("#03120D"), Light1 = Hex("#00FF9D"), Light2 = Hex("#00D4FF"), Light3 = Hex("#A3FF12") }
             };
         }
     }
